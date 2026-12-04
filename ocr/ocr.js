@@ -15,8 +15,16 @@ function authorized(sender) {
   }
 }
 
+function parseOcrLanguages(portName) {
+  if (portName === 'docunchain-ocr' || portName === 'docunchain-ocr:vie+eng') return ['vie', 'eng'];
+  if (portName === 'docunchain-ocr:eng') return ['eng'];
+  if (portName === 'docunchain-ocr:vie') return ['vie'];
+  return null;
+}
+
 chrome.runtime.onConnect.addListener((port) => {
-  if (port.name !== 'docunchain-ocr') return;
+  const langs = parseOcrLanguages(port.name);
+  if (!langs) return;
   if (!authorized(port.sender) || active) {
     port.postMessage({ type: 'error', error: active ? 'Một tác vụ OCR khác đang chạy.' : 'Nguồn OCR không hợp lệ.' });
     return;
@@ -72,7 +80,7 @@ chrome.runtime.onConnect.addListener((port) => {
           }
         }
       }
-      reply({ type: 'page', lines });
+      reply({ type: 'page', lines, text: result.data.text });
     } catch (error) {
       reply({ type: 'error', error: String(error && error.message || error) });
     } finally {
@@ -97,7 +105,7 @@ chrome.runtime.onConnect.addListener((port) => {
             job.startingWorker = this;
           }
         };
-        workerPromise = Tesseract.createWorker(['vie', 'eng'], 1, {
+        workerPromise = Tesseract.createWorker(langs, 1, {
           workerPath: root + 'worker.min.js',
           corePath: root,
           langPath: root,

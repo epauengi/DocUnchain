@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "DocUnchain - Clean Document & PDF Exporter",
-  "version": "1.5.0",
+  "version": "2.0.0",
   "description": "Xuất PDF từ Studocu, Scribd, Google Drive; xuất PPTX ảnh từ slide SlideShare công khai.",
   "permissions": [
     "activeTab",
     "scripting",
     "downloads",
     "cookies",
-    "offscreen"
+    "offscreen",
+    "storage"
   ],
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"

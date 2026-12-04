@@ -11,7 +11,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome Manifest V3">
-  <img src="https://img.shields.io/badge/version-1.5.0-1F8F66?style=flat-square" alt="Version 1.5.0">
+  <img src="https://img.shields.io/badge/version-2.0.0-1F8F66?style=flat-square" alt="Version 2.0.0">
   <img src="https://img.shields.io/badge/license-MIT-6B7280?style=flat-square" alt="MIT License">
 </p>
 
@@ -48,11 +48,11 @@ Chrome Manifest V3 is the tested target. Other Chromium browsers may work but ar
 
 ### Ghi chú theo luồng / Workflow notes
 
-- **`Tải PDF Studocu`**: mở luồng in. **`Reset phiên Studocu`** là thao tác dọn phiên: xoá cookie Studocu/Studeersnel thông thường, giữ cookie xác minh Cloudflare, rồi tải lại trang.
-- **`Tải PDF Scribd`**: chuyển sang luồng embed/in khi route hiện tại được hỗ trợ.
-- **`Tải PDF SlideShare`**: xuất các ảnh slide công khai đang khả dụng thành PDF cục bộ. Có thể dùng nút trong popup hoặc nút nổi trên trang bài trình bày.
-- **`Tải PPTX SlideShare (ảnh)`**: đóng gói các ảnh slide công khai thành PPTX cục bộ. Mỗi slide PowerPoint là một ảnh đã render; text, shape, chart, ghi chú, link, animation và layer gốc không thể chỉnh sửa. Canvas dùng 16:9, giữ đúng tỉ lệ ảnh, không crop; slide dọc có viền đen.
-- **`Tải PDF Google Drive`**: quét bản xem trước rồi tạo PDF từ các trang đã render. Chờ hoàn tất trước khi đóng trang.
+- **`Tải PDF Studocu`**: mở luồng in. **`Xuất Markdown`** trích xuất văn bản sạch trên trang thành `.md`. **`Reset phiên Studocu`** là thao tác dọn phiên: xoá cookie Studocu/Studeersnel thông thường, giữ cookie xác minh Cloudflare, rồi tải lại trang.
+- **`Tải PDF Scribd`**: chuyển sang luồng embed/in khi route hiện tại được hỗ trợ; hỗ trợ **`Xuất Markdown`** từ lớp văn bản đã nạp.
+- **`Tải PDF SlideShare` / `Tải PPTX SlideShare (ảnh)` / `Tải ảnh (.zip)` / `Xuất Markdown`**: xuất các slide công khai đang khả dụng sang PDF, PPTX ảnh, gói ảnh ZIP hoặc Markdown (OCR cục bộ), hỗ trợ chọn khoảng slide và mức chất lượng ảnh.
+- **`Tải PDF Google Drive` / `Tải ảnh (.zip)` / `Xuất Markdown`**: quét bản xem trước rồi tạo PDF, gói ảnh ZIP hoặc Markdown (OCR cục bộ), hỗ trợ chọn khoảng trang, ngôn ngữ OCR (`Việt + Anh`, `Tiếng Anh`, `Tiếng Việt`) và mức nén ảnh.
+- **`Lưu tùy chọn & Lịch sử xuất`**: tự động lưu tuỳ chọn OCR và chất lượng ảnh cùng 10 lần xuất gần nhất trong `chrome.storage.local`.
 - **`Tạo PDF mẫu`**: công cụ tùy chọn, giới hạn 1–10 tệp, 1–10 trang mỗi tệp và 1–10 đoạn Wikipedia. Popup hiển thị trước tổng số trang sau khi áp dụng các giới hạn này.
 
 ## Quyền riêng tư & quyền hạn / Privacy & permissions
@@ -66,6 +66,8 @@ Where a workflow creates a local PDF/PPTX, assembly happens in the browser; sour
 | `scripting` | Chạy transport phản hồi do người dùng gửi từ tab hiện tại / Run the user-submitted feedback transport from the active tab |
 | `downloads` | Hỗ trợ tải PDF/PPTX được tạo / Support generated PDF/PPTX downloads |
 | `cookies` | Dọn cookie phiên Studocu/Studeersnel thông thường, vẫn giữ `cf_*`, `__cf*`, `_cfuvid` / Clear ordinary Studocu/Studeersnel session cookies while retaining `cf_*`, `__cf*`, `_cfuvid` |
+| `storage` | Lưu cấu hình OCR, chất lượng ảnh và tối đa 10 mục lịch sử xuất cục bộ / Store OCR preferences, image quality, and up to 10 local export history entries |
+| `offscreen` | Chạy Tesseract.js OCR cục bộ trong Offscreen Document / Run local Tesseract.js OCR inside an Offscreen Document |
 
 Các host trong [manifest.json](manifest.json) chỉ phục vụ các luồng sau: Studocu/Studeersnel và document assets; Scribd; Google Drive; SlideShare và CDN của SlideShare; Wikipedia cho PDF mẫu; FormSubmit cho phản hồi được gửi rõ ràng bởi người dùng.<br>
 Hosts in [manifest.json](manifest.json) serve only these flows: Studocu/Studeersnel and document assets; Scribd; Google Drive; SlideShare and its CDN; Wikipedia for sample PDFs; FormSubmit for feedback explicitly sent by the user.

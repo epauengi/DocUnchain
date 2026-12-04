@@ -44,7 +44,27 @@
     }
   }
 
-  async function create({ signal } = {}) {
+  function resolveOcrPortName(lang) {
+    if (lang === 'eng') return 'docunchain-ocr:eng';
+    if (lang === 'vie') return 'docunchain-ocr:vie';
+    return 'docunchain-ocr';
+  }
+
+  function formatExtractedText(text, lines) {
+    if (typeof text === 'string' && text.trim()) {
+      return text.trim().normalize('NFC');
+    }
+    if (!Array.isArray(lines)) return '';
+    return lines
+      .map((words) => (Array.isArray(words)
+        ? words.map((w) => (w && typeof w.text === 'string' ? w.text.trim() : '')).filter(Boolean).join(' ')
+        : ''))
+      .filter(Boolean)
+      .join('\n')
+      .normalize('NFC');
+  }
+
+  async function create({ signal, lang } = {}) {
     let port;
     let pending;
     let closed = false;
@@ -98,7 +118,7 @@
       );
       await start;
       if (closed) throw new DOMException('Đã hủy OCR.', 'AbortError');
-      port = chrome.runtime.connect({ name: 'docunchain-ocr' });
+      port = chrome.runtime.connect({ name: resolveOcrPortName(lang) });
       const ready = waitFor('ready', 120000);
       port.onMessage.addListener((message) => {
         if (closed || !message) return;
@@ -134,6 +154,19 @@
             fontAdded.add(pdf);
           }
           addText(pdf, page, lines);
+        },
+        async extractText(page) {
+          if (closed) throw new Error('OCR đã đóng.');
+          if (pending || !page || typeof page.data !== 'string' || !Number.isFinite(page.width) ||
+              !Number.isFinite(page.height) || page.width <= 0 || page.height <= 0) {
+            throw new Error('Trang OCR không hợp lệ.');
+          }
+          const result = waitFor('page', 180000);
+          try { port.postMessage({ type: 'page', image: page.data }); }
+          catch (error) { finish(error); }
+          const { lines, text } = await result;
+          if (closed) throw new DOMException('Đã hủy OCR.', 'AbortError');
+          return formatExtractedText(text, lines);
         },
         cancel,
         async close() {

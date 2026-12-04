@@ -241,6 +241,7 @@
     if (text) updateOverlay(text);
     const trackEl = overlay.querySelector('.sd-track');
     const barEl = overlay.querySelector('.sd-fill');
+    const pctEl = overlay.querySelector('.sd-pct');
     if (trackEl) {
       if (nextState === 'error' || nextState === 'cancelled') {
         trackEl.hidden = true;
@@ -248,9 +249,11 @@
         trackEl.removeAttribute('aria-valuenow');
         trackEl.setAttribute('aria-valuetext', 'Đang xử lý');
         if (barEl) barEl.style.width = '';
+        if (pctEl) pctEl.textContent = '';
       } else if (nextState === 'success') {
         trackEl.hidden = false;
         trackEl.setAttribute('aria-busy', 'false');
+        if (pctEl) pctEl.textContent = '100%';
       } else {
         trackEl.hidden = false;
       }
@@ -268,6 +271,7 @@
     const statusEl = overlay.querySelector('.sd-status');
     const trackEl = overlay.querySelector('.sd-track');
     const barEl = overlay.querySelector('.sd-fill');
+    const pctEl = overlay.querySelector('.sd-pct');
     if (statusEl && title) statusEl.textContent = title;
     if (!trackEl || !barEl || percent == null) return;
     if (overlayState === 'error' || overlayState === 'cancelled') return;
@@ -277,6 +281,7 @@
     trackEl.setAttribute('aria-valuenow', String(value));
     trackEl.setAttribute('aria-valuetext', value + '% hoàn thành');
     barEl.style.width = `${value}%`;
+    if (pctEl) pctEl.textContent = `${value}%`;
   }
 
   function safeReturnUrl() {
@@ -334,8 +339,16 @@
     overlay.setAttribute('aria-describedby', 'sd-status');
     overlay.innerHTML = `
       <div class="sd-card">
-        <div class="sd-brand" aria-hidden="true">DocUnchain</div>
-        <h2 class="sd-title" id="sd-overlay-title">Xuất PDF · Scribd</h2>
+        <div class="sd-head">
+          <div class="sd-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5H5v14h2"/><path d="M17 5h2v14h-2"/><path d="M12 6v9"/><path d="M8.5 11.5L12 15l3.5-3.5"/></svg>
+          </div>
+          <div class="sd-head-copy">
+            <div class="sd-brand" aria-hidden="true">DocUnchain</div>
+            <h2 class="sd-title" id="sd-overlay-title">Xuất PDF · Scribd</h2>
+          </div>
+          <span class="sd-pct" aria-hidden="true">0%</span>
+        </div>
         <div class="sd-status" id="sd-status" role="status" aria-live="polite" aria-atomic="true">Đang khởi tạo...</div>
         <div class="sd-track" role="progressbar" aria-label="Tiến độ chuẩn bị xuất PDF" aria-busy="true" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0% hoàn thành"><div class="sd-fill"></div></div>
         <div class="sd-actions sd-action-container"><button type="button" class="sd-cancel">Hủy</button></div>
@@ -399,6 +412,14 @@
       }
       setOverlayState('success', 'Hộp thoại lưu PDF đã đóng. Tệp chỉ được tạo nếu bạn đã xác nhận lưu trong hộp thoại đó.');
       addReturnButton();
+      recordHistory({
+        site: 'scribd',
+        format: 'PDF',
+        filename: getScribdBaseTitle() + '.pdf',
+        pages: count,
+        expected: count,
+        status: 'success',
+      });
     } catch (error) {
       if (revertPrintStyles) {
         revertPrintStyles();
@@ -438,6 +459,96 @@
     document.body.appendChild(btn);
   }
 
+  function getScribdBaseTitle() {
+    const raw = (document.title || 'scribd')
+      .replace(/\s*\|\s*Scribd.*$/i, '')
+      .trim()
+      .replace(/[\\/:*?"<>|]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/\.(?:pdf|md)$/i, '')
+      .slice(0, 120)
+      .trim();
+    return raw || 'scribd';
+  }
+
+  function recordHistory(entry) {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.sendMessage === 'function') {
+        chrome.runtime.sendMessage({ action: 'RECORD_EXPORT', entry }, () => { void chrome.runtime.lastError; });
+      }
+    } catch (_) {}
+  }
+
+  function extractScribdPageText(pageEl) {
+    const root = pageEl.querySelector('.text_layer') || pageEl;
+    const lines = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const parent = node.parentElement;
+        if (!parent) return NodeFilter.FILTER_REJECT;
+        if (parent.closest('.between_page_module, [class*="paywall"], [class*="ad_wrapper"], style, script')) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    let currentLine = '';
+    let lastBlock = null;
+    let node;
+    while ((node = walker.nextNode())) {
+      const value = node.nodeValue.replace(/\s+/g, ' ');
+      if (!value.trim()) continue;
+      const block = node.parentElement && node.parentElement.closest('div, p, li, span.a');
+      if (lastBlock && block !== lastBlock && currentLine.trim()) {
+        lines.push(currentLine.trim());
+        currentLine = '';
+      }
+      lastBlock = block;
+      currentLine += (currentLine ? ' ' : '') + value.trim();
+    }
+    if (currentLine.trim()) lines.push(currentLine.trim());
+    return lines.join('\n').trim();
+  }
+
+  function exportScribdMarkdown() {
+    const pageSelector = getPageSelector();
+    const pages = Array.from(document.querySelectorAll(pageSelector));
+    if (!pages.length) {
+      return { ok: false, error: 'Chưa có nội dung chữ để xuất. Hãy cuộn qua tài liệu hoặc dùng Tải PDF Scribd.' };
+    }
+    const title = getScribdBaseTitle();
+    const sections = [`# ${title}`];
+    let nonEmptyCount = 0;
+    pages.forEach((pageEl, idx) => {
+      const text = extractScribdPageText(pageEl);
+      if (text) nonEmptyCount++;
+      sections.push(`## Trang ${idx + 1}\n\n${text || '_Trang này không có lớp văn bản hoặc chưa được nạp._'}`);
+    });
+    if (!nonEmptyCount) {
+      return { ok: false, error: 'Chưa có nội dung chữ để xuất. Hãy cuộn qua tài liệu hoặc dùng Tải PDF Scribd.' };
+    }
+    const filename = title + '.md';
+    const blob = new Blob([sections.join('\n\n') + '\n'], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    recordHistory({
+      site: 'scribd',
+      format: 'MD',
+      filename,
+      pages: pages.length,
+      expected: pages.length,
+      status: nonEmptyCount < pages.length ? 'partial' : 'success',
+    });
+    return { ok: true, filename, pages: pages.length };
+  }
+
   // Lắng nghe Message
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === 'START_DOWNLOAD') {
@@ -450,6 +561,9 @@
         runEmbedDownloader();
       }
       sendResponse({ status: 'started' });
+    } else if (request.action === 'START_MD_DOWNLOAD') {
+      const result = exportScribdMarkdown();
+      sendResponse(result.ok ? { status: 'started', filename: result.filename } : { status: 'error', error: result.error });
     }
     return true;
   });

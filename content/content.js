@@ -770,43 +770,56 @@
     style.id = 'sh-dl-style';
     /* sync with popup.html :root */
     style.textContent =
-      '#sh-dl-overlay{position:fixed;inset:0;z-index:2147483647;background:#0a111d;overflow:auto;color:#eef4fb;color-scheme:dark;}' +
+      '#sh-dl-overlay{position:fixed;inset:0;z-index:2147483647;background:#EEF1F5;overflow:auto;color:#0E1726;color-scheme:light;font-family:"Segoe UI Variable","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;scrollbar-width:thin;scrollbar-color:#BCC5D3 transparent;}' +
+      '#sh-dl-overlay::selection,#sh-dl-overlay *::selection{background:rgba(21,88,176,0.16);color:#0E1726;}' +
       '#sh-dl-overlay .sh-dl-bar{position:sticky;left:0;top:0;z-index:5;display:flex;align-items:center;flex-wrap:wrap;' +
-      'justify-content:space-between;gap:16px;background:#04070d;color:#eef4fb;padding:16px 24px;box-sizing:border-box;' +
-      "border-bottom:1px solid rgba(158,184,214,.32);font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;}" +
-      '#sh-dl-overlay .sh-dl-heading{flex:1;min-width:0;}' +
-      '#sh-dl-overlay .sh-dl-brand{color:#8ab4f8;font-size:13px;font-weight:600;margin-bottom:4px;}' +
-      '#sh-dl-overlay .sh-dl-bar .t{margin:0;font-family:inherit;font-size:16px;line-height:1.5;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
-      '#sh-dl-overlay .sh-dl-status{color:#cbd5e1;font-size:13px;overflow-wrap:anywhere;}' +
-      '#sh-dl-overlay[data-state="error"] .sh-dl-status{color:#ffa1a1;}' +
-      '#sh-dl-overlay[data-state="success"] .sh-dl-status{color:#74e0b8;}' +
+      'justify-content:space-between;gap:14px;background:rgba(255,255,255,0.95);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#0E1726;padding:14px 24px;box-sizing:border-box;' +
+      'border-top:3px solid #1558B0;border-bottom:1px solid #DCE1E9;box-shadow:0 4px 16px -6px rgba(14,23,38,0.08);font:13.5px/1.45 "Segoe UI Variable","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;}' +
+      '#sh-dl-overlay .sh-dl-heading{flex:1;min-width:0;display:grid;gap:2px;}' +
+      '#sh-dl-overlay .sh-dl-brand{color:#1558B0;font-size:13px;font-weight:600;line-height:1.35;}' +
+      '#sh-dl-overlay .sh-dl-bar .t{margin:0;font-family:inherit;font-size:15px;line-height:1.35;font-weight:600;letter-spacing:-0.015em;color:#0E1726;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
+      '#sh-dl-overlay .sh-dl-status{color:#4B586E;font-size:13px;line-height:1.4;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}' +
+      '#sh-dl-overlay[data-state="error"] .sh-dl-status{color:#991B1B;font-weight:500;}' +
+      '#sh-dl-overlay[data-state="success"] .sh-dl-status{color:#0B5D46;font-weight:500;}' +
       '#sh-dl-overlay .sh-dl-bar .actions{display:flex;gap:8px;flex-shrink:0;}' +
-      '#sh-dl-overlay .sh-dl-bar button{box-sizing:border-box;min-height:44px;border:1px solid rgba(158,184,214,.48);border-radius:10px;padding:10px 16px;font:600 13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;cursor:pointer;transition:background-color 150ms ease,border-color 150ms ease;}' +
-      '#sh-dl-overlay .sh-dl-bar button:focus-visible,#sh-dl-overlay .t:focus-visible{outline:2px solid #a9d6ff;outline-offset:2px;}' +
-      '#sh-dl-overlay .sh-dl-bar button:disabled{opacity:.52;cursor:default;}' +
-      '#sh-dl-overlay .sh-dl-print{background:#1559b7;color:#fff;border-color:#8ab4f8;}' +
-      '#sh-dl-overlay .sh-dl-print:hover:not(:disabled){background:#124fa5;}' +
-      '#sh-dl-overlay .sh-dl-close{background:rgba(255,255,255,.06);color:#cbd5e1;}' +
-      '#sh-dl-overlay .sh-dl-close:hover{background:rgba(158,184,214,.14);border-color:#94a3b8;}' +
-      '#sh-dl-overlay .sh-dl-loading{display:flex;flex-direction:column;align-items:center;justify-content:center;' +
-      'gap:16px;min-height:60dvh;padding:24px;box-sizing:border-box;text-align:center;color:#eef4fb;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;}' +
-      '#sh-dl-overlay .sh-dl-loading .bar{width:min(320px,100%);height:6px;background:#263448;border-radius:8px;overflow:hidden;}' +
-      '#sh-dl-overlay .sh-dl-loading .fill{height:100%;width:0;background:#5db2ff;}' +
-      '#sh-dl-overlay .sh-dl-sub,#sh-dl-overlay .sh-dl-hint{font-size:13px;color:#cbd5e1;font-variant-numeric:tabular-nums;}' +
-      '#sh-dl-overlay .sh-dl-hint{max-width:36ch;}' +
-      '@media(max-width:600px){#sh-dl-overlay .sh-dl-bar{padding:16px;gap:12px;}#sh-dl-overlay .sh-dl-heading{flex-basis:100%;}#sh-dl-overlay .sh-dl-bar .actions{width:100%;}#sh-dl-overlay .sh-dl-bar button{flex:1;}}' +
+      '#sh-dl-overlay .sh-dl-bar button{box-sizing:border-box;min-height:44px;border:1px solid #DCE1E9;border-radius:10px;padding:10px 16px;font:600 13.5px/1.4 "Segoe UI Variable","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;cursor:pointer;transition:background-color 160ms cubic-bezier(0.22,1,0.36,1),border-color 160ms cubic-bezier(0.22,1,0.36,1),color 160ms cubic-bezier(0.22,1,0.36,1),box-shadow 160ms cubic-bezier(0.22,1,0.36,1),transform 130ms cubic-bezier(0.22,1,0.36,1);}' +
+      '#sh-dl-overlay .sh-dl-bar button:focus-visible{outline:2px solid #1558B0;outline-offset:2px;}' +
+      '#sh-dl-overlay .t:focus{outline:none;}' +
+      '#sh-dl-overlay .sh-dl-bar button:disabled{opacity:.52;cursor:default;transform:none;box-shadow:none;}' +
+      '#sh-dl-overlay .sh-dl-print{background:linear-gradient(180deg,#1A66C8 0%,#1558B0 100%);color:#FFFFFF;border-color:transparent;box-shadow:0 4px 12px -2px rgba(21,88,176,0.3),inset 0 1px 0 rgba(255,255,255,0.18);}' +
+      '#sh-dl-overlay .sh-dl-print:hover:not(:disabled){background:linear-gradient(180deg,#1558B0 0%,#104791 100%);box-shadow:0 6px 16px -3px rgba(21,88,176,0.38);}' +
+      '#sh-dl-overlay .sh-dl-print:active:not(:disabled){background:#0C3A77;transform:translateY(1px);}' +
+      '#sh-dl-overlay .sh-dl-close{background:#FFFFFF;color:#0E1726;border-color:#DCE1E9;}' +
+      '#sh-dl-overlay .sh-dl-close:hover{background:#EEF1F5;border-color:#BCC5D3;}' +
+      '#sh-dl-overlay .sh-dl-close:active{transform:translateY(1px);}' +
+      '#sh-dl-overlay .sh-dl-loading{display:flex;flex-direction:column;align-items:stretch;justify-content:center;' +
+      'gap:14px;width:min(416px,calc(100% - 32px));margin:56px auto;padding:24px;box-sizing:border-box;text-align:left;background:#FFFFFF;border:0;border-radius:16px;box-shadow:0 0 0 1px rgba(14,23,38,0.07),0 22px 48px -14px rgba(14,23,38,0.18),0 4px 12px -2px rgba(14,23,38,0.06);color:#0E1726;font:13.5px/1.45 "Segoe UI Variable","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;}' +
+      '#sh-dl-overlay .sh-dl-load-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;}' +
+      '#sh-dl-overlay .sh-dl-load-title{font-size:15px;font-weight:600;letter-spacing:-0.015em;line-height:1.35;color:#0E1726;}' +
+      '#sh-dl-overlay .sh-dl-pct{font-size:13.5px;font-weight:600;color:#1558B0;font-variant-numeric:tabular-nums;flex:0 0 auto;}' +
+      '#sh-dl-overlay[data-state="error"] .sh-dl-loading{box-shadow:0 0 0 1px #FECACA,0 20px 44px -14px rgba(153,27,27,0.14);}' +
+      '#sh-dl-overlay[data-state="error"] .sh-dl-load-title{color:#991B1B;}' +
+      '#sh-dl-overlay .sh-dl-loading .bar{width:100%;height:8px;background:#EEF1F5;border-radius:999px;overflow:hidden;}' +
+      '#sh-dl-overlay .sh-dl-loading .fill{position:relative;height:100%;width:0;background:#1558B0;border-radius:999px;transition:width 220ms cubic-bezier(0.22,1,0.36,1);overflow:hidden;}' +
+      '#sh-dl-overlay[data-state="running"] .sh-dl-loading .fill::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.34),transparent);animation:sh-sheen 1.6s ease-in-out infinite;}' +
+      '@keyframes sh-sheen{from{transform:translateX(-100%);}to{transform:translateX(100%);}}' +
+      '#sh-dl-overlay .sh-dl-sub,#sh-dl-overlay .sh-dl-hint{font-size:13px;line-height:1.45;color:#4B586E;font-variant-numeric:tabular-nums;}' +
+      '#sh-dl-overlay .sh-dl-hint{max-width:44ch;padding-top:10px;border-top:1px solid #EEF1F5;}' +
+      '@media(max-width:600px){#sh-dl-overlay .sh-dl-bar{padding:14px 16px;gap:12px;}#sh-dl-overlay .sh-dl-heading{flex-basis:100%;}#sh-dl-overlay .sh-dl-bar .actions{width:100%;}#sh-dl-overlay .sh-dl-bar button{flex:1;}#sh-dl-overlay .sh-dl-loading{margin:32px auto;padding:22px 18px;}}' +
+      '#sh-dl-overlay .sh-dl-pages{padding:8px 16px 32px;}' +
       '#sh-dl-overlay .sh-dl-pages .p2hv{margin:0 auto;}' +
-      '#sh-dl-overlay .sh-dl-pages .pf{margin:12px auto !important;background:#fff !important;' +
-      'box-shadow:0 2px 8px rgba(0,0,0,.4);display:block !important;filter:none !important;opacity:1 !important;}' +
+      '#sh-dl-overlay .sh-dl-pages .pf{margin:20px auto !important;background:#fff !important;' +
+      'box-shadow:0 0 0 1px rgba(14,23,38,0.06),0 10px 30px -6px rgba(14,23,38,0.14);display:block !important;filter:none !important;opacity:1 !important;}' +
       '#sh-dl-overlay .sh-dl-pages .page-content,#sh-dl-overlay .sh-dl-pages .pc{' +
       'display:block !important;visibility:visible !important;filter:none !important;opacity:1 !important;}' +
       '#sh-dl-overlay .sh-dl-pages .pf img{filter:none !important;opacity:1 !important;visibility:visible !important;}' +
-      '@media (prefers-reduced-motion:reduce){#sh-dl-overlay .sh-dl-loading .fill{transition:none;}}' +
+      '@media (prefers-reduced-motion:reduce){#sh-dl-overlay .sh-dl-bar button,#sh-dl-overlay .sh-dl-loading .fill{transition:none;}#sh-dl-overlay .sh-dl-loading .fill::after{animation:none;display:none;}}' +
       '@media print{' +
       'body > *:not(#sh-dl-overlay){display:none !important;}' +
       'html,body{background:#fff !important;height:auto !important;overflow:visible !important;}' +
       '#sh-dl-overlay{position:static !important;inset:auto !important;overflow:visible !important;background:#fff !important;height:auto !important;}' +
       '#sh-dl-overlay .sh-dl-bar{display:none !important;}' +
+      '#sh-dl-overlay .sh-dl-pages{padding:0 !important;}' +
       '#sh-dl-overlay .sh-dl-pages .pf{margin:0 !important;box-shadow:none !important;page-break-after:always;break-after:page;' +
       'zoom:var(--print-scale,1);transform-origin:top left;}' +
       '#sh-dl-overlay .sh-dl-pages .pf:last-child{page-break-after:auto;}' +
@@ -871,8 +884,16 @@
 
     const loading = document.createElement('div');
     loading.className = 'sh-dl-loading';
+    const loadHead = document.createElement('div');
+    loadHead.className = 'sh-dl-load-head';
     const msg = document.createElement('div');
+    msg.className = 'sh-dl-load-title';
     msg.textContent = 'Đang tải toàn bộ trang…';
+    const pctEl = document.createElement('span');
+    pctEl.className = 'sh-dl-pct';
+    pctEl.setAttribute('aria-hidden', 'true');
+    pctEl.textContent = '0%';
+    loadHead.append(msg, pctEl);
     const barWrap = document.createElement('div');
     barWrap.className = 'bar';
     barWrap.setAttribute('role', 'progressbar');
@@ -889,7 +910,7 @@
     const hint = document.createElement('div');
     hint.className = 'sh-dl-hint';
     hint.textContent = 'Đóng bản xem trước sẽ không hủy tiến trình xuất tài liệu.';
-    loading.append(msg, barWrap, sub, hint);
+    loading.append(loadHead, barWrap, sub, hint);
 
     const pages = document.createElement('div');
     pages.className = 'sh-dl-pages';
@@ -944,6 +965,7 @@
       barWrap.setAttribute('aria-valuenow', String(p));
       barWrap.setAttribute('aria-valuetext', `${p}% hoàn thành`);
       fill.style.width = `${p}%`;
+      pctEl.textContent = `${p}%`;
       if (detail) {
         sub.textContent = detail;
         status.textContent = detail;
@@ -956,6 +978,7 @@
         status.textContent = message;
         if (nextState === 'error') {
           msg.textContent = message;
+          pctEl.textContent = '';
           barWrap.style.display = 'none';
         }
       }
@@ -1040,6 +1063,14 @@
       }
       ui.printBtn.disabled = false;
       ui.setState('success', 'Bản xem trước đã sẵn sàng. Bạn có thể in hoặc lưu PDF.');
+      recordHistory({
+        site: 'studocu',
+        format: 'PDF',
+        filename: sanitizeFilename(title) + '.pdf',
+        pages: container.querySelectorAll('.pf').length,
+        expected: container.querySelectorAll('.pf').length,
+        status: 'success',
+      });
     }).catch(() => {
       ui.setState('error', 'Không thể tạo tài liệu. Hãy tải lại trang và thử lại.');
       ui.sub.textContent = 'Không thể tạo tài liệu. Hãy tải lại trang và thử lại.';
@@ -1215,11 +1246,103 @@
   else initButtons();
   window.addEventListener('load', initButtons);
 
+  function sanitizeFilename(name) {
+    const clean = String(name || 'studocu')
+      .trim()
+      .replace(/[\\/:*?"<>|]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/\.(?:pdf|md)$/i, '')
+      .slice(0, 120)
+      .trim();
+    return clean || 'studocu';
+  }
+
+  function recordHistory(entry) {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.sendMessage === 'function') {
+        chrome.runtime.sendMessage({ action: 'RECORD_EXPORT', entry }, () => { void chrome.runtime.lastError; });
+      }
+    } catch (_) {}
+  }
+
+  function extractPageText(pf) {
+    const root = pf.querySelector('.pc') || pf.querySelector('.page-content') || pf;
+    const lines = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const parent = node.parentElement;
+        if (!parent) return NodeFilter.FILTER_REJECT;
+        if (parent.closest('.sh-gated-note, .download-button-1, [data-studocuhack], style, script')) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    let currentLine = '';
+    let lastBlock = null;
+    let node;
+    while ((node = walker.nextNode())) {
+      const value = node.nodeValue.replace(/\s+/g, ' ');
+      if (!value.trim()) continue;
+      const block = node.parentElement && node.parentElement.closest('div, p, li, h1, h2, h3, h4, tr');
+      if (lastBlock && block !== lastBlock && currentLine.trim()) {
+        lines.push(currentLine.trim());
+        currentLine = '';
+      }
+      lastBlock = block;
+      currentLine += (currentLine ? ' ' : '') + value.trim();
+    }
+    if (currentLine.trim()) lines.push(currentLine.trim());
+    return lines.join('\n').trim();
+  }
+
+  function exportStudocuMarkdown() {
+    ensureAllPagesLoaded();
+    const pages = viewerPages();
+    if (!pages.length) {
+      return { ok: false, error: 'Không tìm thấy trang tài liệu Studocu.' };
+    }
+    const title = getTitle();
+    const sections = [`# ${title}`];
+    let nonEmptyCount = 0;
+    pages.forEach((pf, idx) => {
+      const text = extractPageText(pf);
+      if (text) nonEmptyCount++;
+      sections.push(`## Trang ${idx + 1}\n\n${text || '_Trang này không có lớp văn bản hoặc đang bị giới hạn xem trước._'}`);
+    });
+    if (!nonEmptyCount) {
+      return { ok: false, error: 'Không trích xuất được chữ trên trang. Hãy cuộn qua tài liệu rồi thử lại.' };
+    }
+    const filename = sanitizeFilename(title) + '.md';
+    const blob = new Blob([sections.join('\n\n') + '\n'], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    recordHistory({
+      site: 'studocu',
+      format: 'MD',
+      filename,
+      pages: pages.length,
+      expected: pages.length,
+      status: nonEmptyCount < pages.length ? 'partial' : 'success',
+    });
+    return { ok: true, filename, pages: pages.length };
+  }
+
   // ========== Popup Message API ==========
   chrome.runtime.onMessage.addListener((req, sender, sendResponse) => {
     if (req.action === 'START_DOWNLOAD') {
       generatePDF();
       sendResponse({ status: 'started' });
+    } else if (req.action === 'START_MD_DOWNLOAD') {
+      const result = exportStudocuMarkdown();
+      sendResponse(result.ok ? { status: 'started', filename: result.filename } : { status: 'error', error: result.error });
     } else if (req.action === 'AUTO_SCROLL') {
       primeAllPages();
       sendResponse({ status: 'scrolled' });

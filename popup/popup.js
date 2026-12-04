@@ -2,14 +2,30 @@ document.addEventListener('DOMContentLoaded', () => {
   const versionBadge = document.getElementById('version-badge');
   const siteDot = document.getElementById('site-dot');
   const siteLabel = document.getElementById('site-label');
+  const siteDesc = document.getElementById('site-desc');
+  const supportedSites = document.getElementById('supported-sites');
   const btnStudocu = document.getElementById('btn-studocu');
   const btnScribd = document.getElementById('btn-scribd');
   const btnDrive = document.getElementById('btn-drive');
   const btnSlideshare = document.getElementById('btn-slideshare');
   const btnSlidesharePptx = document.getElementById('btn-slideshare-pptx');
   const btnReset = document.getElementById('btn-reset');
+  const btnExportZip = document.getElementById('btn-export-zip');
+  const btnExportMd = document.getElementById('btn-export-md');
+  const secondaryExportRow = document.getElementById('secondary-export-row');
+  const ocrPanel = document.getElementById('ocr-panel');
   const ocrOption = document.getElementById('ocr-option');
   const ocrSearchable = document.getElementById('ocr-searchable');
+  const ocrLangInputs = Array.from(document.querySelectorAll('input[name="ocr-lang"]'));
+  const qualityInputs = Array.from(document.querySelectorAll('input[name="export-quality"]'));
+  const exportOptionsDetails = document.getElementById('export-options-details');
+  const exportOptionsSummary = document.getElementById('export-options-summary');
+  const pageRangeInput = document.getElementById('page-range');
+  const pageRangeHint = document.getElementById('page-range-hint');
+  const historyDetails = document.getElementById('history-details');
+  const historyList = document.getElementById('history-list');
+  const historyEmpty = document.getElementById('history-empty');
+  const btnClearHistory = document.getElementById('btn-clear-history');
   const junkHint = document.getElementById('junk-hint');
   const feedbackButton = document.getElementById('btn-feedback');
   const feedbackDialog = document.getElementById('feedback-dialog');
@@ -34,12 +50,12 @@ document.addEventListener('DOMContentLoaded', () => {
   let downloadBusy = false;
   let resetArmed = false;
   let resetTimer = null;
+  let currentSite = null;
   const RESET_LABEL = 'Reset phiên Studocu';
   const RESET_CONFIRM = 'Xác nhận xóa cookie & reload?';
-
-  if (ocrSearchable) {
-    ocrSearchable.checked = false;
-  }
+  const SETTINGS_FALLBACK_KEY = 'docunchain_settings_v1';
+  const QUALITY_LABELS = { low: 'Nhẹ', balanced: 'Cân bằng', high: 'Sắc nét' };
+  const SITE_LABELS = { studocu: 'Studocu', scribd: 'Scribd', drive: 'Drive', slideshare: 'SlideShare' };
 
   try {
     const manifest = chrome.runtime.getManifest();
@@ -47,6 +63,181 @@ document.addEventListener('DOMContentLoaded', () => {
       versionBadge.textContent = 'v' + manifest.version;
     }
   } catch (e) { /* giữ nguyên badge tĩnh */ }
+
+  function getSelectedOcrLang() {
+    const checked = ocrLangInputs.find((input) => input.checked);
+    return checked ? checked.value : 'vie+eng';
+  }
+
+  function getSelectedQuality() {
+    const checked = qualityInputs.find((input) => input.checked);
+    return checked ? checked.value : 'high';
+  }
+
+  function applySettings(settings) {
+    if (!settings || typeof settings !== 'object') return;
+    if (ocrSearchable && typeof settings.ocrEnabled === 'boolean') {
+      ocrSearchable.checked = settings.ocrEnabled;
+    }
+    if (settings.ocrLang) {
+      for (const input of ocrLangInputs) {
+        input.checked = input.value === settings.ocrLang;
+      }
+    }
+    if (settings.quality) {
+      for (const input of qualityInputs) {
+        input.checked = input.value === settings.quality;
+      }
+    }
+    updateExportOptionsSummary();
+  }
+
+  async function loadSettings() {
+    try {
+      const resp = await chrome.runtime.sendMessage({ action: 'GET_SETTINGS' });
+      if (resp && resp.ok && resp.settings) {
+        applySettings(resp.settings);
+        return;
+      }
+    } catch (_) {}
+    try {
+      const raw = localStorage.getItem(SETTINGS_FALLBACK_KEY);
+      if (raw) applySettings(JSON.parse(raw));
+    } catch (_) {}
+  }
+
+  async function persistSettings(patch) {
+    const next = {
+      ocrEnabled: Boolean(ocrSearchable && ocrSearchable.checked),
+      ocrLang: getSelectedOcrLang(),
+      quality: getSelectedQuality(),
+      ...(patch || {}),
+    };
+    try {
+      localStorage.setItem(SETTINGS_FALLBACK_KEY, JSON.stringify(next));
+    } catch (_) {}
+    try {
+      await chrome.runtime.sendMessage({ action: 'SAVE_SETTINGS', settings: next });
+    } catch (_) {}
+  }
+
+  function validatePageRangeInput(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return { ok: true, value: '' };
+    const parts = raw.split(',');
+    for (const part of parts) {
+      const token = part.trim();
+      if (!token) {
+        return { ok: false, error: 'Khoảng trang không hợp lệ (ví dụ: 1-5, 8).' };
+      }
+      const match = token.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+      if (!match) {
+        return { ok: false, error: 'Chỉ nhập số và dấu gạch ngang (ví dụ: 1-5, 8).' };
+      }
+      const start = Number(match[1]);
+      const end = match[2] ? Number(match[2]) : start;
+      if (start < 1 || end < 1 || start > end) {
+        return { ok: false, error: 'Số trang bắt đầu phải nhỏ hơn hoặc bằng số trang kết thúc.' };
+      }
+    }
+    return { ok: true, value: raw };
+  }
+
+  function updatePageRangeFeedback() {
+    if (!pageRangeInput || !pageRangeHint) return true;
+    const check = validatePageRangeInput(pageRangeInput.value);
+    pageRangeInput.classList.toggle('invalid', !check.ok);
+    if (!check.ok) {
+      pageRangeHint.textContent = check.error;
+      pageRangeHint.className = 'control-hint error';
+    } else {
+      pageRangeHint.textContent = 'Để trống để xuất toàn bộ tài liệu.';
+      pageRangeHint.className = 'control-hint';
+    }
+    updateExportOptionsSummary();
+    return check.ok;
+  }
+
+  function updateExportOptionsSummary() {
+    if (!exportOptionsSummary) return;
+    const qualityText = QUALITY_LABELS[getSelectedQuality()] || 'Sắc nét';
+    const range = pageRangeInput ? pageRangeInput.value.trim() : '';
+    exportOptionsSummary.textContent = range ? `Trang ${range} · ${qualityText}` : qualityText;
+  }
+
+  function formatHistoryTime(ts) {
+    try {
+      return new Intl.DateTimeFormat('vi-VN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        day: '2-digit',
+        month: '2-digit',
+      }).format(new Date(ts));
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function renderHistory(entries) {
+    if (!historyList || !historyEmpty || !btnClearHistory) return;
+    while (historyList.firstChild) historyList.removeChild(historyList.firstChild);
+    const items = Array.isArray(entries) ? entries : [];
+    if (!items.length) {
+      historyList.classList.add('hidden');
+      btnClearHistory.classList.add('hidden');
+      historyEmpty.classList.remove('hidden');
+      return;
+    }
+    historyEmpty.classList.add('hidden');
+    historyList.classList.remove('hidden');
+    btnClearHistory.classList.remove('hidden');
+
+    for (const item of items) {
+      const li = document.createElement('li');
+      li.className = 'history-item';
+
+      const titleRow = document.createElement('div');
+      titleRow.className = 'history-title-row';
+
+      const dotEl = document.createElement('span');
+      dotEl.className = 'history-dot ' + (item.site || '');
+      dotEl.setAttribute('aria-hidden', 'true');
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'history-name';
+      nameEl.textContent = item.filename || 'Tài liệu';
+      nameEl.title = item.filename || '';
+
+      titleRow.append(dotEl, nameEl);
+
+      const metaEl = document.createElement('div');
+      metaEl.className = 'history-meta';
+
+      const leftEl = document.createElement('span');
+      const siteName = SITE_LABELS[item.site] || item.site || '';
+      const countText = item.status === 'partial' && item.expected > item.pages
+        ? `${item.pages}/${item.expected} trang`
+        : `${item.pages} trang`;
+      leftEl.textContent = `${siteName} · ${item.format} · ${countText}`;
+      if (item.status === 'partial') leftEl.className = 'history-meta-partial';
+
+      const timeEl = document.createElement('span');
+      timeEl.textContent = formatHistoryTime(item.timestamp);
+
+      metaEl.append(leftEl, timeEl);
+      li.append(titleRow, metaEl);
+      historyList.appendChild(li);
+    }
+  }
+
+  async function loadHistory() {
+    try {
+      const resp = await chrome.runtime.sendMessage({ action: 'GET_HISTORY' });
+      if (resp && resp.ok) {
+        renderHistory(resp.history);
+      }
+    } catch (_) {}
+  }
 
   async function getActiveTab() {
     try {
@@ -86,6 +277,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function showSite(site) {
+    currentSite = site;
     const tone = site === 'drive-folder' ? 'none' : (site || 'none');
     siteDot.className = 'site-dot ' + tone;
     siteLabel.className = 'site-label' + (tone !== 'none' ? ' ' + tone : '');
@@ -96,39 +288,59 @@ document.addEventListener('DOMContentLoaded', () => {
     btnDrive.classList.add('hidden');
     btnSlideshare.classList.add('hidden');
     btnSlidesharePptx.classList.add('hidden');
-    if (ocrOption) ocrOption.classList.add('hidden');
+    if (btnExportZip) btnExportZip.classList.add('hidden');
+    if (btnExportMd) btnExportMd.classList.add('hidden');
+    if (secondaryExportRow) secondaryExportRow.classList.add('hidden');
+    if (ocrPanel) ocrPanel.classList.add('hidden');
+    if (exportOptionsDetails) exportOptionsDetails.classList.add('hidden');
+    if (supportedSites) supportedSites.classList.add('hidden');
 
     const junkDetails = document.getElementById('junk-details');
 
     if (site === 'studocu') {
-      siteLabel.textContent = 'Đã nhận diện Studocu · Sẵn sàng xuất';
+      siteLabel.textContent = 'Studocu đã sẵn sàng';
+      if (siteDesc) siteDesc.textContent = 'Xuất trọn bộ tài liệu sạch, bỏ lớp làm mờ.';
       btnStudocu.classList.remove('hidden');
       btnReset.classList.remove('hidden');
-      if (ocrSearchable) ocrSearchable.checked = false;
+      if (btnExportMd) btnExportMd.classList.remove('hidden');
+      if (secondaryExportRow) secondaryExportRow.classList.remove('hidden');
       if (junkDetails) junkDetails.open = false;
     } else if (site === 'scribd') {
-      siteLabel.textContent = 'Đã nhận diện Scribd · Sẵn sàng xuất';
+      siteLabel.textContent = 'Scribd đã sẵn sàng';
+      if (siteDesc) siteDesc.textContent = 'Chuẩn hóa layout và xuất toàn bộ trang thành PDF.';
       btnScribd.classList.remove('hidden');
-      if (ocrSearchable) ocrSearchable.checked = false;
+      if (btnExportMd) btnExportMd.classList.remove('hidden');
+      if (secondaryExportRow) secondaryExportRow.classList.remove('hidden');
       if (junkDetails) junkDetails.open = false;
     } else if (site === 'slideshare') {
-      siteLabel.textContent = 'Đã nhận diện SlideShare · Sẵn sàng xuất';
+      siteLabel.textContent = 'SlideShare đã sẵn sàng';
+      if (siteDesc) siteDesc.textContent = 'Xuất toàn bộ slide công khai sang PDF, PPTX, ảnh ZIP hoặc Markdown.';
       btnSlideshare.classList.remove('hidden');
       btnSlidesharePptx.classList.remove('hidden');
-      if (ocrOption) ocrOption.classList.remove('hidden');
+      if (btnExportZip) btnExportZip.classList.remove('hidden');
+      if (btnExportMd) btnExportMd.classList.remove('hidden');
+      if (secondaryExportRow) secondaryExportRow.classList.remove('hidden');
+      if (ocrPanel) ocrPanel.classList.remove('hidden');
+      if (exportOptionsDetails) exportOptionsDetails.classList.remove('hidden');
       if (junkDetails) junkDetails.open = false;
     } else if (site === 'drive') {
-      siteLabel.textContent = 'Đã nhận diện Google Drive · Sẵn sàng xuất';
+      siteLabel.textContent = 'Google Drive đã sẵn sàng';
+      if (siteDesc) siteDesc.textContent = 'Chụp trang ở chế độ chỉ xem sang PDF, ảnh ZIP hoặc Markdown.';
       btnDrive.classList.remove('hidden');
-      if (ocrOption) ocrOption.classList.remove('hidden');
+      if (btnExportZip) btnExportZip.classList.remove('hidden');
+      if (btnExportMd) btnExportMd.classList.remove('hidden');
+      if (secondaryExportRow) secondaryExportRow.classList.remove('hidden');
+      if (ocrPanel) ocrPanel.classList.remove('hidden');
+      if (exportOptionsDetails) exportOptionsDetails.classList.remove('hidden');
       if (junkDetails) junkDetails.open = false;
     } else if (site === 'drive-folder') {
-      siteLabel.textContent = 'Mở xem trước file Drive (URL /file/d/...) để tải PDF';
-      if (ocrSearchable) ocrSearchable.checked = false;
+      siteLabel.textContent = 'Chưa mở tệp xem trước';
+      if (siteDesc) siteDesc.textContent = 'Hãy mở xem trước file Drive (URL /file/d/...) để xuất tài liệu.';
       if (junkDetails) junkDetails.open = false;
     } else {
-      siteLabel.textContent = 'Mở tài liệu Studocu, Scribd, Drive hoặc SlideShare để sử dụng';
-      if (ocrSearchable) ocrSearchable.checked = false;
+      siteLabel.textContent = 'Chưa nhận diện tài liệu';
+      if (siteDesc) siteDesc.textContent = 'Mở một tài liệu trên các nền tảng dưới đây để bắt đầu.';
+      if (supportedSites) supportedSites.classList.remove('hidden');
       if (junkDetails) junkDetails.open = false;
     }
 
@@ -368,6 +580,9 @@ document.addEventListener('DOMContentLoaded', () => {
     .then((tab) => showSite(getSiteType(tab ? tab.url : '')))
     .catch(() => showSite(null));
 
+  loadSettings();
+  loadHistory();
+
   function setDownloadBusy(busy) {
     downloadBusy = busy;
     btnStudocu.disabled = busy;
@@ -376,12 +591,33 @@ document.addEventListener('DOMContentLoaded', () => {
     btnSlideshare.disabled = busy;
     btnSlidesharePptx.disabled = busy;
     btnReset.disabled = busy;
+    if (btnExportZip) btnExportZip.disabled = busy;
+    if (btnExportMd) btnExportMd.disabled = busy;
     if (ocrSearchable) ocrSearchable.disabled = busy;
     if (ocrOption) ocrOption.classList.toggle('disabled', busy);
+    if (ocrPanel) ocrPanel.classList.toggle('disabled', busy);
+    for (const input of ocrLangInputs) input.disabled = busy;
+    for (const input of qualityInputs) input.disabled = busy;
+    if (pageRangeInput) pageRangeInput.disabled = busy;
   }
 
-  async function sendDownloadAction(action, pendingText, doneText, payload = {}) {
+  function buildExportPayload(extra = {}) {
+    return {
+      ocrLang: getSelectedOcrLang(),
+      quality: getSelectedQuality(),
+      pageRange: pageRangeInput ? pageRangeInput.value.trim() : '',
+      ...extra,
+    };
+  }
+
+  async function sendDownloadAction(action, pendingText, doneText, payload = {}, opts = {}) {
     if (downloadBusy) return;
+    if (opts.validateRange !== false && !updatePageRangeFeedback()) {
+      if (exportOptionsDetails) exportOptionsDetails.open = true;
+      showActionStatus('Khoảng trang chưa hợp lệ. Hãy kiểm tra lại.', 'error');
+      if (pageRangeInput) pageRangeInput.focus();
+      return;
+    }
     const tab = await getActiveTab();
     if (!tab || !Number.isInteger(tab.id)) {
       showActionStatus('Không đọc được tab hiện tại.', 'error');
@@ -398,27 +634,50 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       if (!response || response.status !== 'started') {
         setDownloadBusy(false);
-        showActionStatus('Không thể bắt đầu xuất. Hãy tải lại trang web rồi thử lại.', 'error');
+        showActionStatus(
+          (response && response.error) || 'Không thể bắt đầu xuất. Hãy tải lại trang web rồi thử lại.',
+          'error'
+        );
         return;
       }
       showActionStatus(doneText, 'success');
-      setTimeout(() => window.close(), 450);
+      if (opts.keepOpenOnSuccess) {
+        setDownloadBusy(false);
+        loadHistory();
+      } else {
+        setTimeout(() => window.close(), 450);
+      }
     });
   }
 
   function startDownload() {
-    return sendDownloadAction('START_DOWNLOAD', 'Đang gửi lệnh...', 'Đang kết xuất PDF...');
+    return sendDownloadAction('START_DOWNLOAD', 'Đang gửi lệnh...', 'Đang kết xuất PDF...', {}, { validateRange: false });
   }
 
-  // ponytail: opt-in OCR searchability in-memory; upgrade to chrome.storage sync if user wants persistent toggle
   function startOcrDownload() {
-    return sendDownloadAction('START_DOWNLOAD', 'Đang gửi lệnh...', 'Đang kết xuất PDF...', {
+    return sendDownloadAction('START_DOWNLOAD', 'Đang gửi lệnh...', 'Đang kết xuất PDF...', buildExportPayload({
       searchable: Boolean(ocrSearchable && ocrSearchable.checked),
-    });
+    }));
   }
 
   function startSlidesharePptx() {
-    return sendDownloadAction('START_PPTX_DOWNLOAD', 'Đang gửi lệnh...', 'Đang kết xuất PPTX...');
+    return sendDownloadAction('START_PPTX_DOWNLOAD', 'Đang gửi lệnh...', 'Đang kết xuất PPTX...', buildExportPayload());
+  }
+
+  function startZipExport() {
+    return sendDownloadAction('START_ZIP_DOWNLOAD', 'Đang gửi lệnh...', 'Đang tạo gói ảnh ZIP...', buildExportPayload());
+  }
+
+  function startMarkdownExport() {
+    const isDomTextSite = currentSite === 'studocu' || currentSite === 'scribd';
+    const payload = isDomTextSite ? {} : buildExportPayload({ searchable: true });
+    return sendDownloadAction(
+      'START_MD_DOWNLOAD',
+      isDomTextSite ? 'Đang trích xuất văn bản...' : 'Đang gửi lệnh...',
+      isDomTextSite ? 'Đã xuất tệp Markdown.' : 'Đang nhận dạng & xuất Markdown...',
+      payload,
+      { validateRange: !isDomTextSite, keepOpenOnSuccess: isDomTextSite }
+    );
   }
 
   btnStudocu.addEventListener('click', startDownload);
@@ -426,13 +685,43 @@ document.addEventListener('DOMContentLoaded', () => {
   btnDrive.addEventListener('click', startOcrDownload);
   btnSlideshare.addEventListener('click', startOcrDownload);
   btnSlidesharePptx.addEventListener('click', startSlidesharePptx);
+  if (btnExportZip) btnExportZip.addEventListener('click', startZipExport);
+  if (btnExportMd) btnExportMd.addEventListener('click', startMarkdownExport);
+
+  if (ocrSearchable) {
+    ocrSearchable.addEventListener('change', () => persistSettings());
+  }
+  for (const input of ocrLangInputs) {
+    input.addEventListener('change', () => persistSettings());
+  }
+  for (const input of qualityInputs) {
+    input.addEventListener('change', () => {
+      updateExportOptionsSummary();
+      persistSettings();
+    });
+  }
+  if (pageRangeInput) {
+    pageRangeInput.addEventListener('input', updatePageRangeFeedback);
+  }
+  if (historyDetails) {
+    historyDetails.addEventListener('toggle', () => {
+      if (historyDetails.open) loadHistory();
+    });
+  }
+  if (btnClearHistory) {
+    btnClearHistory.addEventListener('click', async () => {
+      try {
+        await chrome.runtime.sendMessage({ action: 'CLEAR_HISTORY' });
+        renderHistory([]);
+      } catch (_) {}
+    });
+  }
 
   function setResetLabel(text, isArmed = false) {
     const svg = btnReset.querySelector('svg');
     btnReset.textContent = text;
     if (svg) btnReset.prepend(svg);
-    btnReset.style.borderColor = isArmed ? 'rgba(255, 161, 161, 0.5)' : '';
-    btnReset.style.color = isArmed ? 'var(--danger)' : '';
+    btnReset.classList.toggle('is-armed', isArmed);
   }
 
   // Reset phiên Studocu (xoá cookie + reload). Two-click confirm.

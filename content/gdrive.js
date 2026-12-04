@@ -59,9 +59,11 @@
   const MAX_PAGES = 1500;
   const MAX_DIM = 2600;             // hạ mẫu nếu trang vượt quá (an toàn RAM)
   const JPEG_QUALITY = 0.94;
+  const QUALITY_PRESETS = { low: 0.65, balanced: 0.82, high: JPEG_QUALITY };
 
   let running = false;
   let cancelled = false;
+  let activeQuality = JPEG_QUALITY;
   let activeOcr = null;
   let ocrAbortController = null;
 
@@ -246,7 +248,7 @@
     canvas.height = height;
     const ctx = canvas.getContext('2d');
     ctx.drawImage(source, 0, 0, width, height);
-    const data = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
+    const data = canvas.toDataURL('image/jpeg', activeQuality);
     if (!data || data.length < 64 || data === 'data:,') throw new Error('empty-capture');
     return { data, width, height };
   }
@@ -664,16 +666,184 @@
     return records;
   }
 
-  // ========== Tên file ==========
-  function getFilename() {
+  // ========== Tên file & Tiện ích xuất (Range, Quality, ZIP, MD, History) ==========
+  function getBaseFilename() {
     let name =
       (document.querySelector('meta[itemprop="name"]') || {}).content ||
       (document.querySelector('meta[property="og:title"]') || {}).content ||
       (document.title || '').replace(/ - Google Drive$/i, '') ||
       'google-drive';
-    name = name.trim().replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').slice(0, 120).trim();
-    if (!name) name = 'google-drive';
+    name = name.trim().replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').replace(/\.(?:pdf|zip|md)$/i, '').slice(0, 120).trim();
+    return name || 'google-drive';
+  }
+
+  function getFilename() {
+    const name = getBaseFilename();
     return /\.pdf$/i.test(name) ? name : name + '.pdf';
+  }
+
+  function resolveQuality(preset) {
+    return Object.prototype.hasOwnProperty.call(QUALITY_PRESETS, preset) ? QUALITY_PRESETS[preset] : JPEG_QUALITY;
+  }
+
+  function parsePageRange(input, total) {
+    const raw = String(input || '').trim();
+    if (!raw) return null;
+    if (!Number.isFinite(total) || total <= 0) {
+      return { error: 'Không có trang để lọc.' };
+    }
+    const parts = raw.split(',');
+    const indices = new Set();
+    for (const part of parts) {
+      const token = part.trim();
+      if (!token) {
+        return { error: 'Khoảng trang không hợp lệ (ví dụ: 1-5, 8).' };
+      }
+      const match = token.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+      if (!match) {
+        return { error: 'Khoảng trang chỉ hỗ trợ số và dấu gạch ngang (ví dụ: 1-5, 8).' };
+      }
+      const start = Number(match[1]);
+      const end = match[2] ? Number(match[2]) : start;
+      if (start < 1 || end < 1 || start > end) {
+        return { error: 'Khoảng trang không hợp lệ (số đầu phải <= số cuối).' };
+      }
+      const clampedEnd = Math.min(end, total);
+      for (let pageNum = start; pageNum <= clampedEnd; pageNum++) {
+        indices.add(pageNum - 1);
+      }
+    }
+    if (!indices.size) {
+      return { error: `Không có trang nào nằm trong khoảng ${raw} (tài liệu có ${total} trang).` };
+    }
+    return Array.from(indices).sort((a, b) => a - b);
+  }
+
+  const CRC32_TABLE = (() => {
+    const table = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      table[i] = c >>> 0;
+    }
+    return table;
+  })();
+
+  function crc32(bytes) {
+    let c = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) {
+      c = CRC32_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    }
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  function dataUrlToBytes(dataUrl) {
+    const comma = String(dataUrl || '').indexOf(',');
+    if (comma === -1) return new Uint8Array(0);
+    const binary = atob(dataUrl.slice(comma + 1));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  function buildZipBlob(entries) {
+    const encoder = new TextEncoder();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    for (const entry of entries) {
+      const nameBytes = encoder.encode(entry.name);
+      const data = entry.bytes instanceof Uint8Array ? entry.bytes : new Uint8Array(entry.bytes);
+      const crc = crc32(data);
+
+      const local = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(local.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint16(10, 0, true);
+      lv.setUint16(12, 0, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, data.length, true);
+      lv.setUint32(22, data.length, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      local.set(nameBytes, 30);
+
+      localParts.push(local, data);
+
+      const central = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(central.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, 0, true);
+      cv.setUint16(14, 0, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, data.length, true);
+      cv.setUint32(24, data.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      central.set(nameBytes, 46);
+
+      centralParts.push(central);
+      offset += local.length + data.length;
+    }
+
+    let centralSize = 0;
+    for (const c of centralParts) centralSize += c.length;
+
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, entries.length, true);
+    ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+    ev.setUint16(20, 0, true);
+
+    return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  function buildMarkdown(title, sections) {
+    const cleanTitle = String(title || 'Google Drive').trim();
+    const blocks = [`# ${cleanTitle}`];
+    for (const item of sections) {
+      const body = String(item.text || '').trim();
+      blocks.push(`## Trang ${item.pageNumber}\n\n${body || '_Không nhận diện được văn bản trên trang này._'}`);
+    }
+    return blocks.join('\n\n') + '\n';
+  }
+
+  function recordHistory(entry) {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.sendMessage === 'function') {
+        chrome.runtime.sendMessage({ action: 'RECORD_EXPORT', entry }, () => { void chrome.runtime.lastError; });
+      }
+    } catch (_) {}
   }
 
   // ========== Hộp thoại tiến trình ==========
@@ -717,6 +887,7 @@
     if (!overlay || overlayState === 'error' || overlayState === 'cancelled') return;
     const track = overlay.querySelector('.gd-track');
     const fill = overlay.querySelector('.gd-fill');
+    const pct = overlay.querySelector('.gd-pct');
     if (!track || !fill) return;
     if (percent == null) {
       track.hidden = false;
@@ -725,6 +896,7 @@
       track.removeAttribute('aria-valuenow');
       track.setAttribute('aria-valuetext', 'Đang xử lý');
       fill.style.width = '';
+      if (pct) pct.textContent = '…';
       return;
     }
     const value = Math.max(0, Math.min(100, Math.round(percent)));
@@ -734,6 +906,7 @@
     track.setAttribute('aria-valuenow', String(value));
     track.setAttribute('aria-valuetext', value + '% hoàn thành');
     fill.style.width = value + '%';
+    if (pct) pct.textContent = value + '%';
   }
 
   function setOverlayState(nextState, text) {
@@ -744,6 +917,7 @@
     if (text) setStatus(text);
     const track = overlay.querySelector('.gd-track');
     const fill = overlay.querySelector('.gd-fill');
+    const pct = overlay.querySelector('.gd-pct');
     if (track) {
       if (nextState === 'error' || nextState === 'cancelled') {
         track.hidden = true;
@@ -752,10 +926,12 @@
         track.removeAttribute('aria-valuenow');
         track.setAttribute('aria-valuetext', 'Đang xử lý');
         if (fill) fill.style.width = '';
-      } else if (nextState === 'success') {
+        if (pct) pct.textContent = '';
+      } else if (nextState === 'success' || nextState === 'partial') {
         track.hidden = false;
         track.classList.remove('gd-indeterminate');
         track.setAttribute('aria-busy', 'false');
+        if (pct) pct.textContent = '100%';
       } else {
         track.hidden = false;
       }
@@ -798,10 +974,18 @@
     overlay.setAttribute('aria-describedby', 'gd-overlay-status');
     overlay.innerHTML = `
       <div class="gd-card">
-        <div class="gd-brand" aria-hidden="true">DocUnchain</div>
-        <h2 class="gd-title" id="gd-overlay-title">Xuất PDF · Google Drive</h2>
+        <div class="gd-head">
+          <div class="gd-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5H5v14h2"/><path d="M17 5h2v14h-2"/><path d="M12 6v9"/><path d="M8.5 11.5L12 15l3.5-3.5"/></svg>
+          </div>
+          <div class="gd-head-copy">
+            <div class="gd-brand" aria-hidden="true">DocUnchain</div>
+            <h2 class="gd-title" id="gd-overlay-title">Xuất tài liệu · Google Drive</h2>
+          </div>
+          <span class="gd-pct" aria-hidden="true">…</span>
+        </div>
         <div class="gd-status" id="gd-overlay-status" role="status" aria-live="polite" aria-atomic="true"></div>
-        <div class="gd-track gd-indeterminate" role="progressbar" aria-label="Tiến độ xuất PDF" aria-busy="true" aria-valuemin="0" aria-valuemax="100" aria-valuetext="Đang xử lý"><div class="gd-fill"></div></div>
+        <div class="gd-track gd-indeterminate" role="progressbar" aria-label="Tiến độ xuất tài liệu" aria-busy="true" aria-valuemin="0" aria-valuemax="100" aria-valuetext="Đang xử lý"><div class="gd-fill"></div></div>
         <div class="gd-actions"><button type="button" class="gd-cancel">Hủy</button></div>
       </div>`;
     overlay.querySelector('.gd-cancel').addEventListener('click', requestOverlayAction);
@@ -815,7 +999,7 @@
   }
 
   // ========== Quy trình chính ==========
-  async function run(searchable = false) {
+  async function run(optionsOrSearchable = false) {
     if (running) return;
     if (!hasPreviewContext()) {
       showOverlay();
@@ -823,11 +1007,29 @@
       return;
     }
 
+    const opts = (optionsOrSearchable && typeof optionsOrSearchable === 'object')
+      ? optionsOrSearchable
+      : { mode: 'pdf', searchable: optionsOrSearchable === true };
+    const mode = opts.mode === 'zip' || opts.mode === 'md' ? opts.mode : 'pdf';
+    const searchable = mode === 'md' ? true : opts.searchable === true;
+    const ocrLang = opts.ocrLang || 'vie+eng';
+    const pageRange = typeof opts.pageRange === 'string' ? opts.pageRange.trim() : '';
+
+    if (pageRange) {
+      const syntaxCheck = parsePageRange(pageRange, MAX_PAGES);
+      if (syntaxCheck && syntaxCheck.error) {
+        showOverlay();
+        fail(syntaxCheck.error);
+        return;
+      }
+    }
+
+    activeQuality = resolveQuality(opts.quality);
     running = true;
     cancelled = false;
     let ocr = null;
     showOverlay('Đang quét tài liệu...');
-    log('Bắt đầu quy trình tải.');
+    log('Bắt đầu quy trình tải.', { mode, quality: opts.quality || 'high', pageRange: pageRange || 'all' });
 
     try {
       const statusLine = (okCount, forceText) => {
@@ -850,6 +1052,50 @@
       }
       if (!pages.length) throw new Error('no-pages');
 
+      const rangeIndices = parsePageRange(pageRange, pages.length);
+      if (rangeIndices && rangeIndices.error) {
+        fail(rangeIndices.error);
+        return;
+      }
+      const selected = rangeIndices
+        ? rangeIndices.map((idx) => ({ ...pages[idx], pageNumber: idx + 1 }))
+        : pages.map((page, idx) => ({ ...page, pageNumber: idx + 1 }));
+
+      const exp = expectedTotal();
+      const baseName = getBaseFilename();
+      const isPartial = !pageRange && exp > 0 && pages.length < exp;
+
+      if (mode === 'zip') {
+        setOverlayState('saving', `Đang nén ${selected.length} ảnh thành ZIP...`);
+        setProgress(96);
+        await delay(40);
+        const pad = String(pages.length).length;
+        const zipEntries = selected.map((item) => ({
+          name: `page-${String(item.pageNumber).padStart(Math.max(3, pad), '0')}.jpg`,
+          bytes: dataUrlToBytes(item.data.data),
+        }));
+        const zipName = `${baseName}-images.zip`;
+        const zipBlob = buildZipBlob(zipEntries);
+        triggerBlobDownload(zipBlob, zipName);
+        recordHistory({
+          site: 'drive',
+          format: 'ZIP',
+          filename: zipName,
+          pages: selected.length,
+          expected: pageRange ? selected.length : (exp || selected.length),
+          status: isPartial ? 'partial' : 'success',
+        });
+        if (isPartial) {
+          setOverlayState('partial', `Đã lưu ZIP gồm ${selected.length}/${exp} trang (Drive báo ${exp} trang). Hãy kiểm tra file và tải lại nếu cần.`);
+          setProgress(100);
+        } else {
+          setOverlayState('success', `Hoàn tất. Đã lưu ZIP gồm ${selected.length} ảnh.`);
+          setProgress(100);
+          scheduleOverlayClose();
+        }
+        return;
+      }
+
       if (searchable) {
         if (cancelled) {
           closeOverlay();
@@ -863,7 +1109,7 @@
         setStatus('Đang khởi tạo OCR cục bộ...');
         setProgress(null);
         ocrAbortController = new AbortController();
-        const inst = await helper.create({ signal: ocrAbortController.signal });
+        const inst = await helper.create({ signal: ocrAbortController.signal, lang: ocrLang });
         ocr = inst;
         activeOcr = inst;
         if (cancelled) {
@@ -873,17 +1119,60 @@
         }
       }
 
+      if (mode === 'md') {
+        const mdSections = [];
+        for (let i = 0; i < selected.length; i++) {
+          if (cancelled) {
+            closeOverlay();
+            log('Đã hủy bởi người dùng.');
+            return;
+          }
+          setStatus(`Đang nhận dạng văn bản ${i + 1}/${selected.length}…`);
+          setProgress(Math.round(((i + 1) / selected.length) * 94));
+          const text = await ocr.extractText(selected[i].data);
+          if (cancelled) {
+            closeOverlay();
+            log('Đã hủy bởi người dùng.');
+            return;
+          }
+          mdSections.push({ pageNumber: selected[i].pageNumber, text });
+        }
+        setOverlayState('saving', `Đang xuất Markdown (${selected.length} trang)...`);
+        setProgress(98);
+        await delay(40);
+        const mdContent = buildMarkdown(baseName, mdSections);
+        const mdName = `${baseName}.md`;
+        triggerBlobDownload(new Blob([mdContent], { type: 'text/markdown;charset=utf-8' }), mdName);
+        recordHistory({
+          site: 'drive',
+          format: 'MD',
+          filename: mdName,
+          pages: selected.length,
+          expected: pageRange ? selected.length : (exp || selected.length),
+          status: isPartial ? 'partial' : 'success',
+        });
+        if (isPartial) {
+          setOverlayState('partial', `Đã xuất Markdown ${selected.length}/${exp} trang (Drive báo ${exp} trang).`);
+          setProgress(100);
+        } else {
+          setOverlayState('success', `Hoàn tất. Đã xuất Markdown gồm ${selected.length} trang.`);
+          setProgress(100);
+          scheduleOverlayClose();
+        }
+        return;
+      }
+
       if (!ocr) {
-        setStatus(`Đang ghép ${pages.length} trang...`);
+        setStatus(`Đang ghép ${selected.length} trang...`);
       }
       let pdf = null;
-      for (let i = 0; i < pages.length; i++) {
+      for (let i = 0; i < selected.length; i++) {
         if (cancelled) {
           closeOverlay();
           log('Đã hủy bởi người dùng.');
           return;
         }
-        const page = pages[i];
+        const page = selected[i];
         const orientation = page.data.width > page.data.height ? 'l' : 'p';
         if (!pdf) {
           pdf = new window.jspdf.jsPDF({
@@ -897,7 +1186,7 @@
         }
         pdf.addImage(page.data.data, 'JPEG', 0, 0, page.data.width, page.data.height, undefined, 'FAST');
         if (ocr) {
-          setStatus(`Đang nhận dạng văn bản ${i + 1}/${pages.length}…`);
+          setStatus(`Đang nhận dạng văn bản ${i + 1}/${selected.length}…`);
           await ocr.addPage(pdf, page.data);
           if (cancelled) {
             closeOverlay();
@@ -907,21 +1196,28 @@
         }
       }
 
-      const exp = expectedTotal();
-      setOverlayState('saving', `Đang nén và lưu ${pages.length} trang. Không thể hủy khi trình duyệt đang lưu.`);
+      setOverlayState('saving', `Đang nén và lưu ${selected.length} trang. Không thể hủy khi trình duyệt đang lưu.`);
       setProgress(96);
       await delay(60); // cho browser kịp paint
 
-      await pdf.save(getFilename(), { returnPromise: true });
-      const isPartial = exp > 0 && pages.length < exp;
+      const pdfFilename = getFilename();
+      await pdf.save(pdfFilename, { returnPromise: true });
+      recordHistory({
+        site: 'drive',
+        format: 'PDF',
+        filename: pdfFilename,
+        pages: selected.length,
+        expected: pageRange ? selected.length : (exp || selected.length),
+        status: isPartial ? 'partial' : 'success',
+      });
       if (isPartial) {
-        setOverlayState('partial', `Đã lưu ${pages.length}/${exp} trang (Drive báo ${exp} trang). Hãy kiểm tra file và tải lại nếu cần.`);
+        setOverlayState('partial', `Đã lưu ${selected.length}/${exp} trang (Drive báo ${exp} trang). Hãy kiểm tra file và tải lại nếu cần.`);
         setProgress(100);
-        log('Lưu PDF một phần:', pages.length, '/', exp, 'trang.');
+        log('Lưu PDF một phần:', selected.length, '/', exp, 'trang.');
       } else {
-        setOverlayState('success', `Hoàn tất. Đã lưu ${pages.length} trang.`);
+        setOverlayState('success', `Hoàn tất. Đã lưu ${selected.length} trang.`);
         setProgress(100);
-        log('Lưu PDF thành công:', pages.length, 'trang.', exp ? `(UI: ${exp})` : '');
+        log('Lưu PDF thành công:', selected.length, 'trang.', exp ? `(UI: ${exp})` : '');
         scheduleOverlayClose();
       }
     } catch (e) {
@@ -932,10 +1228,11 @@
       }
       const msg = e && e.message === 'no-pages'
         ? 'Không tìm thấy trang nào. Hãy mở xem trước tài liệu rồi thử lại.'
-        : 'Lỗi khi tạo PDF: ' + ((e && e.message) || e);
+        : 'Lỗi khi tạo tài liệu: ' + ((e && e.message) || e);
       fail(msg);
       log(msg);
     } finally {
+      activeQuality = JPEG_QUALITY;
       ocrAbortController = null;
       activeOcr = null;
       if (ocr) {
@@ -975,7 +1272,29 @@
 
   chrome.runtime.onMessage.addListener((req, sender, sendResponse) => {
     if (req.action === 'START_DOWNLOAD') {
-      run(req.searchable === true);
+      run({
+        mode: 'pdf',
+        searchable: req.searchable === true,
+        ocrLang: req.ocrLang,
+        quality: req.quality,
+        pageRange: req.pageRange,
+      });
+      sendResponse({ status: 'started' });
+    } else if (req.action === 'START_ZIP_DOWNLOAD') {
+      run({
+        mode: 'zip',
+        quality: req.quality,
+        pageRange: req.pageRange,
+      });
+      sendResponse({ status: 'started' });
+    } else if (req.action === 'START_MD_DOWNLOAD') {
+      run({
+        mode: 'md',
+        searchable: true,
+        ocrLang: req.ocrLang,
+        quality: req.quality,
+        pageRange: req.pageRange,
+      });
       sendResponse({ status: 'started' });
     }
     return true;
